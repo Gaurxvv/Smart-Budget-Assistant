@@ -1,0 +1,66 @@
+@import url('https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@400,500,700,800&display=swap');
+@import "@fontsource/work-sans/400.css";
+@import "@fontsource/work-sans/500.css";
+@import "@fontsource/work-sans/600.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+    :root {
+        --background: 40 18% 97%;
+        --foreground: 120 4% 10%;
+        --card: 0 0% 100%;
+        --card-foreground: 120 4% 10%;
+        --popover: 0 0% 100%;
+        --popover-foreground: 120 4% 10%;
+        --primary: 150 33% 25%;
+        --primary-foreground: 0 0% 100%;
+        --secondary: 35 15% 90%;
+        --secondary-foreground: 120 4% 10%;
+        --muted: 35 15% 94%;
+        --muted-foreground: 120 2% 38%;
+        --accent: 35 15% 90%;
+        --accent-foreground: 120 4% 10%;
+        --destructive: 10 63% 49%;
+        --destructive-foreground: 0 0% 100%;
+        --border: 35 10% 85%;
+        --input: 35 10% 85%;
+        --ring: 150 33% 25%;
+        --radius: 0.125rem;
+    }
+}
+
+* { border-color: hsl(var(--border)); }
+
+html, body, #root {
+    background: #F9F8F6;
+    color: #1A1C1A;
+    font-family: '"Work Sans"', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+::selection { background: #2C5545; color: #fff; }
+
+/* Subtle grain overlay for depth */
+.grain-overlay::before {
+    content: "";
+    position: absolute; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+    opacity: 0.06;
+    pointer-events: none;
+    mix-blend-mode: multiply;
+}
+
+.stagger > * { opacity: 0; animation: fade-up 0.55s ease-out forwards; }
+.stagger > *:nth-child(1) { animation-delay: 0.05s; }
+.stagger > *:nth-child(2) { animation-delay: 0.12s; }
+.stagger > *:nth-child(3) { animation-delay: 0.19s; }
+.stagger > *:nth-child(4) { animation-delay: 0.26s; }
+.stagger > *:nth-child(5) { animation-delay: 0.33s; }
+.stagger > *:nth-child(6) { animation-delay: 0.4s; }
+@keyframes fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }

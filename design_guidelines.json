@@ -1,0 +1,114 @@
+{
+  "theme_and_archetype": {
+    "domain": "Finance & Budgeting",
+    "theme": "Light",
+    "archetype": "1 (Organic & Earthy)",
+    "vibe": "Trust, stability, calm, grounded, matte.",
+    "rationale": "Fintech doesn't need to be cold, dark, and robotic. By using warm sand bases, forest greens, and terracottas, the dashboard feels like a trustworthy, human-centric wealth companion rather than a sterile bank terminal."
+  },
+  "typography": {
+    "fonts": {
+      "headings": "Cabinet Grotesk",
+      "body": "Work Sans",
+      "data_mono": "IBM Plex Mono",
+      "libraries_to_import": "@fontsource/cabinet-grotesk, @fontsource/work-sans, @fontsource/ibm-plex-mono"
+    },
+    "hierarchy_rules": {
+      "h1_hero": "text-5xl lg:text-6xl tracking-tighter font-light text-stone-900",
+      "h2_section": "text-3xl tracking-tight font-medium text-stone-800",
+      "h3_card": "text-xl tracking-tight font-medium text-stone-800",
+      "overline": "text-xs tracking-[0.2em] uppercase font-bold text-stone-500",
+      "body": "text-base leading-relaxed text-[#5B615E] font-normal",
+      "data_large": "font-mono text-4xl tracking-tighter text-[#1A1C1A] font-medium",
+      "data_small": "font-mono text-sm tracking-tight text-[#5B615E]"
+    }
+  },
+  "color_palette": {
+    "backgrounds": {
+      "app_bg": "#F9F8F6",
+      "card_bg": "#FFFFFF",
+      "glass_overlay": "bg-[#F9F8F6]/80 backdrop-blur-xl"
+    },
+    "text": {
+      "primary": "#1A1C1A",
+      "secondary": "#5B615E",
+      "tertiary": "#8A8D8C",
+      "on_dark": "#FFFFFF"
+    },
+    "brand_and_actions": {
+      "primary": "#2C5545",
+      "primary_hover": "#224235",
+      "secondary": "#EAE7E1",
+      "secondary_hover": "#DEDBD4"
+    },
+    "categories_and_charts": {
+      "Food": "#E07A5F",
+      "Transport": "#3D5A80",
+      "Bills": "#81B29A",
+      "Shopping": "#F2CC8F",
+      "Entertainment": "#9D8189",
+      "Health": "#2C5545",
+      "Others": "#D4D4D4"
+    },
+    "alerts": {
+      "warning_bg": "#FCEBE8",
+      "warning_text": "#C84C31",
+      "success_bg": "#E8F0EC",
+      "success_text": "#2C5545"
+    }
+  },
+  "layout_and_spacing": {
+    "container": "max-w-7xl mx-auto px-6 md:px-12",
+    "spacing_scale": "Use p-6 or p-8 for inner card padding. Avoid tight packing.",
+    "border_radius": "rounded-sm (2px) or rounded-none. Avoid bubbly rounded corners to maintain structural authority.",
+    "dashboard_grid": "grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6. Dense layout for data correlation (The 'Control Room' grid).",
+    "surfaces": "Flat Solid. 1px border (border-stone-200). Use shadow-sm only on hover for interactivity. No deep diffuse shadows."
+  },
+  "components": {
+    "buttons": "Flat, rounded-sm, h-12 px-6 for primary. Use #2C5545 for Primary CTA. font-medium tracking-wide.",
+    "cards": "bg-white border border-stone-200 rounded-sm p-6. No shadow by default.",
+    "inputs": "bg-white border border-stone-300 rounded-sm focus:border-[#2C5545] focus:ring-1 focus:ring-[#2C5545].",
+    "navigation": "Sticky header, backdrop-blur-xl bg-[#F9F8F6]/80, border-b border-stone-200. Links must be text-sm font-medium hover:text-[#2C5545].",
+    "charts": "Recharts. Use the earthy category palette. Tooltip background should be #1A1C1A with white text.",
+    "tables": "Flat design, border-b border-stone-100 on rows. Left-aligned data. IBM Plex Mono for amounts.",
+    "modals": "Backdrop should be bg-stone-900/40 backdrop-blur-sm. Modal surface bg-white rounded-sm border border-stone-200."
+  },
+  "motion_and_interactions": {
+    "hover_states": "Buttons and cards should lift slightly (-translate-y-[1px]) and gain a crisp shadow-sm. Text links should underline-offset-4.",
+    "page_transitions": "Subtle fade-in and translate-y-2 on mount for main dashboard components (staggered).",
+    "chart_animations": "Smooth ease-in-out for Recharts."
+  },
+  "media_and_images": {
+    "icons": {
+      "library": "@phosphor-icons/react",
+      "style": "Duotone or Regular weight. Earthy tones."
+    },
+    "images": [
+      {
+        "category": "landing_hero_bg",
+        "url": "https://images.pexels.com/photos/950241/pexels-photo-950241.jpeg",
+        "description": "Minimalist white architectural interior. Use as a subtle blended background overlay or abstract graphic."
+      },
+      {
+        "category": "landing_feature_lifestyle",
+        "url": "https://images.pexels.com/photos/32533557/pexels-photo-32533557.jpeg",
+        "description": "A sunlit indoor plant next to books on a wooden desk. Grounded, organic, perfect for accompanying 'Smart Insights' feature text."
+      },
+      {
+        "category": "landing_secondary_lifestyle",
+        "url": "https://images.pexels.com/photos/31726563/pexels-photo-31726563.jpeg",
+        "description": "Modern home office with clean desk setup. For 'Import Transactions' feature section."
+      }
+    ]
+  },
+  "instructions_to_main_agent": [
+    "Install required fonts (@fontsource/cabinet-grotesk, @fontsource/work-sans, @fontsource/ibm-plex-mono) and icon library (@phosphor-icons/react).",
+    "Set up Tailwind config with the specified color palette and font families.",
+    "Follow 'Organic & Earthy' Archetype. Do not use default blue, teal, or purple for the UI. Ensure everything feels warm, grounded, and legible.",
+    "Apply data-testid attributes to ALL interactive elements (e.g., data-testid='login-submit-btn', data-testid='import-transactions-btn').",
+    "Use Shadcn UI components but heavily customize them to remove the default rounded/shadowy 'Vercel' look. Make them flat, squared off, with stone-colored borders.",
+    "The Dashboard must have 4 summary cards, Pie Chart for categories, Bar Chart for trends, and the recent transactions table.",
+    "Ensure Recharts uses the specified 'categories_and_charts' color hexes for the Pie chart.",
+    "Keep spacing generous (p-6, p-8) and avoid clutter. Mobile layout must be strictly 1-column until md/lg breakpoint."
+  ]
+}

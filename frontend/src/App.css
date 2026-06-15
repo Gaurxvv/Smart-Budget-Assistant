@@ -1,0 +1,2 @@
+/* App-specific overrides kept minimal; most styling lives in index.css + Tailwind. */
+.App { min-height: 100vh; background: #F9F8F6; }
