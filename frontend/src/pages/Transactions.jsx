@@ -4,7 +4,7 @@ import Navbar from "../components/Navbar";
 import CategoryBadge from "../components/CategoryBadge";
 import TransactionModal from "../components/TransactionModal";
 import ImportModal from "../components/ImportModal";
-import { Plus, FileArrowUp, PencilSimple, Trash, MagnifyingGlass } from "@phosphor-icons/react";
+import { Plus, FileArrowUp, PencilSimple, Trash, MagnifyingGlass, Sparkle } from "@phosphor-icons/react";
 import { CATEGORIES } from "../components/categoryColors";
 import Skeleton from "../components/ui/skeleton";
 
@@ -17,6 +17,33 @@ export default function Transactions() {
     const [modalOpen, setModalOpen] = useState(false);
     const [editing, setEditing] = useState(null);
     const [importOpen, setImportOpen] = useState(false);
+    const [scanning, setScanning] = useState(false);
+
+    const handleReceiptScan = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        setScanning(true);
+        setErr("");
+        try {
+            const form = new FormData();
+            form.append("file", file);
+            const { data } = await api.post("/transactions/scan", form, {
+                headers: { "Content-Type": "multipart/form-data" },
+            });
+            setEditing({
+                description: data.description,
+                amount: data.amount,
+                date: data.date,
+                category: data.category
+            });
+            setModalOpen(true);
+        } catch (error) {
+            setErr(formatApiError(error));
+        } finally {
+            setScanning(false);
+            e.target.value = null;
+        }
+    };
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -60,6 +87,16 @@ export default function Transactions() {
                         </h1>
                     </div>
                     <div className="flex flex-wrap gap-2">
+                        <label className="inline-flex items-center justify-center gap-2 h-11 px-5 bg-white border border-sand-300 hover:border-brand hover:text-brand rounded-sm text-sm font-medium cursor-pointer transition">
+                            <Sparkle size={16} className="text-brand" /> {scanning ? "Scanning…" : "Scan Receipt"}
+                            <input
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={handleReceiptScan}
+                                disabled={scanning}
+                            />
+                        </label>
                         <button onClick={() => setImportOpen(true)} data-testid="tx-page-import-btn" className="inline-flex items-center gap-2 h-11 px-5 bg-white border border-sand-300 hover:border-brand hover:text-brand rounded-sm text-sm font-medium">
                             <FileArrowUp size={16} /> Import
                         </button>

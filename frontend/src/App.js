@@ -7,6 +7,8 @@ import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import Dashboard from "./pages/Dashboard";
 import Transactions from "./pages/Transactions";
+import AIChat from "./pages/AIChat";
+import AIChatPopup from "./components/AIChatPopup";
 import { Toaster } from "sonner";
 
 function RedirectIfAuthed({ children }) {
@@ -17,15 +19,20 @@ function RedirectIfAuthed({ children }) {
 }
 
 function AppRoutes() {
+    const { user } = useAuth();
     return (
-        <Routes>
-            <Route path="/" element={<Landing />} />
-            <Route path="/login" element={<RedirectIfAuthed><Login /></RedirectIfAuthed>} />
-            <Route path="/signup" element={<RedirectIfAuthed><Signup /></RedirectIfAuthed>} />
-            <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-            <Route path="/transactions" element={<ProtectedRoute><Transactions /></ProtectedRoute>} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <>
+            <Routes>
+                <Route path="/" element={<Landing />} />
+                <Route path="/login" element={<RedirectIfAuthed><Login /></RedirectIfAuthed>} />
+                <Route path="/signup" element={<RedirectIfAuthed><Signup /></RedirectIfAuthed>} />
+                <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+                <Route path="/transactions" element={<ProtectedRoute><Transactions /></ProtectedRoute>} />
+                <Route path="/chat" element={<ProtectedRoute><AIChat /></ProtectedRoute>} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+            {user && <AIChatPopup />}
+        </>
     );
 }
 

@@ -39,16 +39,59 @@ api = APIRouter(prefix="/api")
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("sba")
 
-# Initialize GenAI Client
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
-genai_client = None
-if GEMINI_API_KEY:
+# Initialize Nvidia Client
+NVIDIA_API_KEY = os.environ.get("NVIDIA_API_KEY")
+nvidia_client = None
+if NVIDIA_API_KEY:
     try:
-        from google import genai
-        genai_client = genai.Client(api_key=GEMINI_API_KEY)
-        logger.info("GenAI client initialized successfully with GEMINI_API_KEY.")
+        from openai import AsyncOpenAI
+        nvidia_client = AsyncOpenAI(
+            base_url="https://integrate.api.nvidia.com/v1",
+            api_key=NVIDIA_API_KEY
+        )
+        logger.info("Nvidia async client initialized successfully with NVIDIA_API_KEY.")
     except Exception as e:
-        logger.warning(f"Could not import or initialize genai client: {e}")
+        logger.warning(f"Could not initialize nvidia async client: {e}")
+
+
+def parse_llm_json(raw_text: str) -> dict:
+    """Tolerant JSON parser for LLM responses."""
+    raw_text = raw_text.strip()
+    
+    # Strip markdown code fences if present
+    if raw_text.startswith("```"):
+        lines = raw_text.splitlines()
+        if lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].startswith("```"):
+            lines = lines[:-1]
+        raw_text = "\n".join(lines).strip()
+        
+    # Extract outer-most JSON object using regex
+    json_match = re.search(r"(\{.*\})", raw_text, re.DOTALL)
+    if json_match:
+        raw_text = json_match.group(1).strip()
+        
+    # Replace common formatting errors like trailing commas before closing braces/brackets
+    raw_text = re.sub(r',\s*([\]}])', r'\1', raw_text)
+    
+    return json.loads(raw_text)
+
+async def generate_llm_text(prompt: str, model: str = "moonshotai/kimi-k2.6") -> str:
+    if nvidia_client:
+        try:
+            response = await nvidia_client.chat.completions.create(
+                model=model,
+                messages=[{"role": "user", "content": prompt}],
+                temperature=0.2,
+                max_tokens=1024,
+            )
+            return (response.choices[0].message.content or "").strip()
+        except Exception as e:
+            logger.error(f"Nvidia LLM text generation failed: {e}")
+            
+            
+    return ""
 
 # ---------- Categorization ----------
 CATEGORY_KEYWORDS = {
@@ -72,28 +115,25 @@ CATEGORY_KEYWORDS = {
                "netmeds", "dental"],
 }
 
-def categorize_transaction(description: str) -> str:
+async def categorize_transaction(description: str) -> str:
     d = (description or "").lower()
     for cat, kws in CATEGORY_KEYWORDS.items():
         for kw in kws:
             if kw in d:
                 return cat
 
-    # Fallback to Gemini if client is initialized
-    if genai_client and description:
+    # Fallback to LLM if client is initialized
+    if nvidia_client and description:
         try:
             prompt = (
                 "You are a transaction categorization assistant.\n"
                 "Categorize the following transaction description into exactly one of these categories: "
                 "Food, Transport, Bills, Shopping, Entertainment, Health, Others.\n"
+                "If the description is unrecognized, meaningless, or random text, you must categorize it as 'Others'.\n"
                 f"Description: \"{description}\"\n"
                 "Respond with only the category name (e.g. 'Food' or 'Bills'). Do not include explanation or punctuation."
             )
-            response = genai_client.models.generate_content(
-                model='gemini-2.5-flash',
-                contents=prompt,
-            )
-            val = (response.text or "").strip()
+            val = (await generate_llm_text(prompt, model="meta/llama-3.1-8b-instruct")).strip()
             valid_categories = {"Food", "Transport", "Bills", "Shopping", "Entertainment", "Health", "Others"}
             if val in valid_categories:
                 return val
@@ -101,7 +141,7 @@ def categorize_transaction(description: str) -> str:
                 if vc.lower() in val.lower():
                     return vc
         except Exception as e:
-            logger.error(f"Gemini categorization failed: {e}")
+            logger.error(f"LLM categorization failed: {e}")
 
     return "Others"
 
@@ -202,6 +242,14 @@ class ImportPreviewOut(BaseModel):
 class ImportSaveIn(BaseModel):
     items: List[ImportItem]
     source: Literal["json", "pdf"]
+
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str
+
+class ChatIn(BaseModel):
+    message: str
+    history: Optional[List[ChatMessage]] = []
 
 # ---------- Helpers ----------
 def make_tx_hash(user_id: str, desc: str, amount: float, date_str: str) -> str:
@@ -307,7 +355,7 @@ async def list_transactions(user=Depends(get_current_user)):
 @api.post("/transactions", response_model=TransactionOut)
 async def create_transaction(payload: TransactionIn, user=Depends(get_current_user)):
     d = parse_date_any(payload.date)
-    cat = payload.category if payload.category in (list(CATEGORY_KEYWORDS.keys()) + ["Others"]) else categorize_transaction(payload.description)
+    cat = payload.category if payload.category in (list(CATEGORY_KEYWORDS.keys()) + ["Others"]) else await categorize_transaction(payload.description)
     doc = {
         "id": str(uuid.uuid4()),
         "user_id": user["id"],
@@ -329,7 +377,7 @@ async def update_transaction(tx_id: str, payload: TransactionIn, user=Depends(ge
     if not tx:
         raise HTTPException(404, "Transaction not found")
     d = parse_date_any(payload.date) if payload.date else tx["date"]
-    cat = payload.category if payload.category in (list(CATEGORY_KEYWORDS.keys()) + ["Others"]) else categorize_transaction(payload.description)
+    cat = payload.category if payload.category in (list(CATEGORY_KEYWORDS.keys()) + ["Others"]) else await categorize_transaction(payload.description)
     updates = {
         "description": payload.description.strip(),
         "amount": float(payload.amount),
@@ -437,13 +485,34 @@ CATEGORY_SAVING_TIPS = {
     ],
 }
 
-def generate_saving_tips(by_cat: dict):
+async def generate_saving_tips(by_cat: dict):
     result = {"_general": CATEGORY_SAVING_TIPS["_general"][:4]}
     for cat, amt in sorted(by_cat.items(), key=lambda x: x[1], reverse=True):
         if amt <= 0:
             continue
         if cat in CATEGORY_SAVING_TIPS:
             result[cat] = CATEGORY_SAVING_TIPS[cat][:3]
+            
+    if nvidia_client:
+        try:
+            cat_data = ", ".join([f"{k}: Rs. {v:.0f}" for k, v in by_cat.items() if v > 0])
+            prompt = (
+                "You are an AI Personal Finance Coach.\n"
+                "Here is the user's spending breakdown by category for the current month:\n"
+                f"{cat_data or 'No spending recorded yet.'}\n\n"
+                "Generate 3 highly tailored, actionable, and smart savings tips (maximum 2 sentences per tip) based on their spending.\n"
+                "Return the tips as a JSON object with a single key 'tips' containing a list of strings.\n"
+                "Format of response:\n"
+                "{\"tips\": [\"Tip 1\", \"Tip 2\", \"Tip 3\"]}"
+            )
+            raw_text = await generate_llm_text(prompt)
+            data = parse_llm_json(raw_text)
+            tips_list = data.get("tips", [])
+            if tips_list:
+                result["AI Advisor"] = tips_list
+        except Exception as e:
+            logger.error(f"Failed to generate AI saving tips: {e}")
+            
     return result
 
 
@@ -547,6 +616,25 @@ async def dashboard_summary(user=Depends(get_current_user)):
     for t in txs:
         daily[t["date"]] += float(t["amount"])
     trend = [{"date": k, "amount": round(v, 2)} for k, v in sorted(daily.items())]
+
+    # Caching check for saving tips
+    cached = user.get("cached_saving_tips")
+    if cached and cached.get("tx_count") == len(txs) and cached.get("total_spending") == total:
+        saving_tips = cached.get("tips")
+    else:
+        saving_tips = await generate_saving_tips(by_cat)
+        # Update user cache in DB
+        await db.users.update_one(
+            {"id": user["id"]},
+            {"$set": {
+                "cached_saving_tips": {
+                    "tx_count": len(txs),
+                    "total_spending": total,
+                    "tips": saving_tips
+                }
+            }}
+        )
+
     return {
         "total_spending": round(total, 2),
         "monthly_budget": budget,
@@ -559,7 +647,7 @@ async def dashboard_summary(user=Depends(get_current_user)):
         "alerts": generate_alerts(by_cat, total, budget, txs),
         "insights": generate_insights(by_cat, total, budget, txs),
         "suggestions": generate_suggestions(by_cat, total, budget),
-        "saving_tips": generate_saving_tips(by_cat),
+        "saving_tips": saving_tips,
         "recent_transactions": recent,
         "daily_trend": trend,
         "period": {"start": start, "end": end},
@@ -651,11 +739,12 @@ async def import_preview(file: UploadFile = File(...), user=Depends(get_current_
         seen_hashes.add(h)
         if is_dup:
             dup_count += 1
+        cat = await categorize_transaction(t["description"])
         items.append({
             "description": t["description"],
             "amount": t["amount"],
             "date": t["date"],
-            "category": categorize_transaction(t["description"]),
+            "category": cat,
             "is_duplicate": is_dup,
             "hash": h,
         })
@@ -868,7 +957,109 @@ async def monthly_report(user=Depends(get_current_user)):
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
+@api.post("/ai/chat")
+async def ai_chat(payload: ChatIn, user=Depends(get_current_user)):
+    if not nvidia_client:
+        raise HTTPException(status_code=503, detail="NVIDIA API client is not configured. Please set NVIDIA_API_KEY.")
+    
+    start, end = month_bounds()
+    txs = await db.transactions.find(
+        {"user_id": user["id"], "date": {"$gte": start, "$lt": end}}, {"_id": 0}
+    ).to_list(1000)
+    
+    budget = float(user.get("monthly_budget", 0.0))
+    total_spend = sum(float(t["amount"]) for t in txs)
+    tx_summary = "\n".join([f"- {t['date']}: {t['description']} | {t['category']} | Rs. {t['amount']}" for t in txs])
+    
+    history_context = ""
+    if payload.history:
+        history_context = "Previous Conversation History:\n"
+        for msg in payload.history:
+            role_name = "User" if msg.role == "user" else "Advisor"
+            history_context += f"{role_name}: {msg.content}\n"
+        history_context += "\n"
+        
+    prompt = (
+        "You are an expert AI Personal Finance Advisor for Smart Budget Assistant.\n"
+        f"User Details:\nName: {user['name']}\n"
+        f"Monthly Budget: Rs. {budget}\nTotal Spending this month: Rs. {total_spend}\n\n"
+        f"Current Month's Transactions:\n{tx_summary or 'No transactions recorded yet this month.'}\n\n"
+        f"{history_context}"
+        "Instructions:\n"
+        "1. Provide extremely brief, concise, and actionable financial advice.\n"
+        "2. Keep the response very short (maximum 3-4 sentences total, or a short 3-item bulleted list). Do not write long paragraphs.\n"
+        "3. Address the user's question directly, keeping their current budget and transactions in mind.\n"
+        "4. Format the response using standard Markdown (e.g. '### Header', '**bold**', '* bullet item').\n"
+        "5. Refer to amounts in Rs. or ₹.\n\n"
+        f"User Message: {payload.message}"
+    )
+    
+    try:
+        response_text = await generate_llm_text(prompt)
+        return {"response": response_text}
+    except Exception as e:
+        logger.error(f"AI Chat failed: {e}")
+        raise HTTPException(status_code=500, detail=f"AI Chat error: {str(e)}")
+
+@api.post("/transactions/scan")
+async def scan_receipt(file: UploadFile = File(...), user=Depends(get_current_user)):
+    if not nvidia_client:
+        raise HTTPException(status_code=503, detail="NVIDIA API client is not configured. Please set NVIDIA_API_KEY.")
+    
+    content = await file.read()
+    
+    prompt = (
+        "You are a multimodal receipt scanning assistant.\n"
+        "Analyze the provided receipt/invoice image and extract transaction details.\n"
+        "Please extract:\n"
+        "1. The merchant name (as 'description')\n"
+        "2. The total amount spent (as 'amount', a float/number)\n"
+        "3. The transaction date (as 'date' in YYYY-MM-DD format. If no date is found, use today's date)\n"
+        "4. The best category from: Food, Transport, Bills, Shopping, Entertainment, Health, Others.\n\n"
+        "Return ONLY a valid raw JSON object. Do NOT put markdown block around it. The JSON must match this structure:\n"
+        "{\"description\": \"Merchant Name\", \"amount\": 120.50, \"date\": \"YYYY-MM-DD\", \"category\": \"Food\"}"
+    )
+    
+    try:
+        mime_type = file.content_type or "image/jpeg"
+        raw_text = ""
+        
+        import base64
+        encoded_image = base64.b64encode(content).decode("utf-8")
+        image_url = f"data:{mime_type};base64,{encoded_image}"
+        
+        response = await nvidia_client.chat.completions.create(
+            model="meta/llama-3.2-11b-vision-instruct",
+            messages=[
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": prompt},
+                        {"type": "image_url", "image_url": {"url": image_url}}
+                    ]
+                }
+            ],
+            max_tokens=1024
+        )
+        raw_text = (response.choices[0].message.content or "").strip()
+                
+        if not raw_text:
+            raise HTTPException(status_code=500, detail="Nvidia receipt scanning failed.")
+            
+        data = parse_llm_json(raw_text)
+        data["amount"] = abs(float(data.get("amount") or 0.0))
+        data["date"] = parse_date_any(data.get("date"))
+        valid_cats = {"Food", "Transport", "Bills", "Shopping", "Entertainment", "Health", "Others"}
+        if data.get("category") not in valid_cats:
+            data["category"] = "Others"
+            
+        return data
+    except Exception as e:
+        logger.error(f"Receipt scan failed: {e}")
+        raise HTTPException(status_code=400, detail=f"Failed to scan receipt: {str(e)}")
+
 # ---------- Startup ----------
+
 @app.on_event("startup")
 async def startup():
     await db.users.create_index("email", unique=True)

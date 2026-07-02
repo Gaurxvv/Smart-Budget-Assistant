@@ -43,6 +43,42 @@ An intelligent, full-stack personal finance and budget tracking application. Sma
 
 ---
 
+## 🤖 AI Flow & Integration
+
+The application integrates advanced LLMs and vision models via the Nvidia NIM API to power smart financial assistant features:
+
+```text
+               ┌────────────────────────────────────────────────────────┐
+               │              User uploads Receipt Image                │
+               └──────────────────────────┬─────────────────────────────┘
+                                          │
+                                          ▼
+               ┌────────────────────────────────────────────────────────┐
+               │    Receipt Scanning (meta/llama-3.2-11b-vision)        │
+               │   - Extracts Merchant Name, Amount, Date & Category    │
+               └──────────────────────────┬─────────────────────────────┘
+                                          │
+                                          ▼
+   ┌──────────────────────────────────────┴─────────────────────────────────────┐
+   │                                                                            │
+   ▼                                                                            ▼
+┌───────────────────────────────────────┐   ┌───────────────────────────────────────┐
+│     Transaction Auto-Categorize       │   │           AI Personal Advisor         │
+│   - Keyword matching first            │   │  (moonshotai/kimi-k2.6)               │
+│   - LLM fallback (llama-3.1-8b)       │   │  - Analyzes current transactions      │
+│     for unrecognized descriptions     │   │  - Checks budget limit/alerts         │
+│                                       │   │  - Recommends custom savings tips    │
+│                                       │   │  - Chatbot responds in real-time      │
+└───────────────────────────────────────┘   └───────────────────────────────────────┘
+```
+
+1. **Receipt & Invoice Scanning (Multimodal Vision)**: Users can upload receipt images. The system processes them using `meta/llama-3.2-11b-vision-instruct` to extract key metadata (`description`, `amount`, `date`, and `category`) in JSON structure.
+2. **AI Financial Chat & Advisor**: A conversational agent (`/api/ai/chat`) powered by the `moonshotai/kimi-k2.6` model. It gets automatically seeded with user metadata, monthly budget, and current month transaction logs to provide brief, actionable advice.
+3. **Fallback LLM Auto-Categorization**: When local keyword rules do not match, the transaction description is analyzed by `meta/llama-3.1-8b-instruct` to determine the best financial category dynamically.
+4. **Dynamic LLM Savings Tips**: Generates personalized spending insights and customized recommendations tailored to user category distributions.
+
+---
+
 ## 🛠️ Architecture & Tech Stack
 
 ### Backend
@@ -51,6 +87,7 @@ An intelligent, full-stack personal finance and budget tracking application. Sma
 * **ReportLab**: PDF generation engine for producing clean, downloadable monthly reports.
 * **Pydantic**: Data validation and settings management.
 * **JWT & Bcrypt**: Secure user authentication and password hashing.
+* **Nvidia NIM SDK / OpenAI Async Client**: Powers multimodal receipt scanning and AI advisor chat.
 
 ### Frontend
 * **React**: Core library for UI development.
@@ -66,6 +103,7 @@ An intelligent, full-stack personal finance and budget tracking application. Sma
 * **Python 3.10+**
 * **Node.js 18+**
 * **MongoDB Instance** (Local or MongoDB Atlas)
+* **Nvidia NIM API Key** (For AI features)
 
 ---
 
@@ -94,6 +132,7 @@ An intelligent, full-stack personal finance and budget tracking application. Sma
    MONGO_URL=your_mongodb_connection_uri
    DB_NAME=smart_budget
    JWT_SECRET=your_jwt_secret_key
+   NVIDIA_API_KEY=your_nvidia_nim_api_key
    ```
 5. Run the FastAPI development server:
    ```bash

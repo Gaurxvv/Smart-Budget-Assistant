@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, formatApiError } from "../lib/api";
 import { CATEGORIES } from "./categoryColors";
-import { X } from "@phosphor-icons/react";
+import { X, Sparkle } from "@phosphor-icons/react";
 
 export default function TransactionModal({ open, onClose, onSaved, existing }) {
     const [description, setDescription] = useState("");
@@ -10,6 +10,30 @@ export default function TransactionModal({ open, onClose, onSaved, existing }) {
     const [category, setCategory] = useState("");
     const [err, setErr] = useState("");
     const [loading, setLoading] = useState(false);
+    const [scanning, setScanning] = useState(false);
+
+    const handleReceiptScan = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        setScanning(true);
+        setErr("");
+        try {
+            const form = new FormData();
+            form.append("file", file);
+            const { data } = await api.post("/transactions/scan", form, {
+                headers: { "Content-Type": "multipart/form-data" },
+            });
+            setDescription(data.description);
+            setAmount(String(data.amount));
+            setDate(data.date);
+            setCategory(data.category);
+        } catch (error) {
+            setErr(formatApiError(error));
+        } finally {
+            setScanning(false);
+            e.target.value = null;
+        }
+    };
 
     useEffect(() => {
         if (existing) {
@@ -36,7 +60,7 @@ export default function TransactionModal({ open, onClose, onSaved, existing }) {
                 date,
                 category: category || null,
             };
-            if (existing) await api.put(`/transactions/${existing.id}`, payload);
+            if (existing && existing.id) await api.put(`/transactions/${existing.id}`, payload);
             else await api.post("/transactions", payload);
             onSaved();
             onClose();
@@ -50,11 +74,26 @@ export default function TransactionModal({ open, onClose, onSaved, existing }) {
             <div className="w-full max-w-md bg-white border border-sand-200 rounded-sm">
                 <div className="flex items-center justify-between px-6 py-4 border-b border-sand-200">
                     <h3 className="font-heading text-xl tracking-tight text-ink-900 font-medium">
-                        {existing ? "Edit transaction" : "Add transaction"}
+                        {existing && existing.id ? "Edit transaction" : "Add transaction"}
                     </h3>
                     <button onClick={onClose} data-testid="tx-modal-close" className="text-ink-400 hover:text-ink-900"><X size={20} /></button>
                 </div>
                 <form onSubmit={submit} className="p-6 space-y-4">
+                    {!(existing && existing.id) && (
+                        <div className="mb-2">
+                            <label className="flex items-center justify-center gap-2 w-full h-11 border border-dashed border-sand-300 hover:border-brand hover:text-brand bg-sand-50 rounded-sm text-sm font-medium cursor-pointer transition">
+                                <Sparkle size={16} className={scanning ? "text-brand animate-spin" : "text-brand"} />
+                                {scanning ? "AI Scanning receipt…" : "Scan Receipt to Pre-fill"}
+                                <input
+                                    type="file"
+                                    accept="image/*"
+                                    className="hidden"
+                                    onChange={handleReceiptScan}
+                                    disabled={scanning}
+                                />
+                            </label>
+                        </div>
+                    )}
                     <div>
                         <label className="text-xs tracking-[0.2em] uppercase font-bold text-ink-400">Description</label>
                         <input

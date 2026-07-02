@@ -38,6 +38,7 @@ export default function Navbar() {
                         <nav className="hidden md:flex items-center gap-8">
                             <NavLink to="/dashboard" className={linkCls} data-testid="nav-dashboard">Dashboard</NavLink>
                             <NavLink to="/transactions" className={linkCls} data-testid="nav-transactions">Transactions</NavLink>
+                            <NavLink to="/chat" className={linkCls} data-testid="nav-chat">AI Advisor</NavLink>
                         </nav>
                         <div className="hidden md:flex items-center gap-4">
                             <span className="text-sm text-ink-500 font-mono">{user.email}</span>
@@ -76,6 +77,7 @@ export default function Navbar() {
                 <div className="md:hidden border-t border-sand-200 bg-[#F9F8F6] px-6 py-3 flex flex-col gap-3" data-testid="mobile-menu">
                     <NavLink onClick={() => setOpen(false)} to="/dashboard" className={linkCls}>Dashboard</NavLink>
                     <NavLink onClick={() => setOpen(false)} to="/transactions" className={linkCls}>Transactions</NavLink>
+                    <NavLink onClick={() => setOpen(false)} to="/chat" className={linkCls}>AI Advisor</NavLink>
                     <button onClick={onLogout} className="text-left text-sm font-medium text-red-700">Logout</button>
                 </div>
             )}
