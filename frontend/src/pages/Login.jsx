@@ -6,8 +6,8 @@ import { Wallet } from "@phosphor-icons/react";
 export default function Login() {
     const { login } = useAuth();
     const nav = useNavigate();
-    const [email, setEmail] = useState("demo@budget.app");
-    const [password, setPassword] = useState("demo1234");
+    const [email, setEmail] = useState("");
+    const [password, setPassword] = useState("");
     const [err, setErr] = useState("");
     const [loading, setLoading] = useState(false);
 
@@ -82,9 +82,6 @@ export default function Login() {
                         <Link to="/signup" className="text-brand underline underline-offset-4" data-testid="login-to-signup-link">
                             Sign up
                         </Link>
-                    </div>
-                    <div className="mt-8 text-xs text-ink-400 border-t border-sand-200 pt-5">
-                        Demo credentials are pre-filled — click <span className="font-mono">Log in</span> to try instantly.
                     </div>
                 </div>
             </div>

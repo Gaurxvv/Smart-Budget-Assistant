@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import { ArrowRight, ChartPieSlice, FileArrowUp, Lightbulb, Target, Robot } from "@phosphor-icons/react";
+import { useAuth } from "../context/AuthContext";
 
 const FEATURES = [
     { icon: ChartPieSlice, title: "Clear Spending Lens", body: "Every rupee categorized automatically into Food, Transport, Bills and more — with crisp pie and trend charts." },
@@ -94,6 +95,23 @@ function parseMarkdown(text) {
 }
 
 export default function Landing() {
+    const { login } = useAuth();
+    const navigate = useNavigate();
+    const [demoLoading, setDemoLoading] = useState(false);
+    const [demoError, setDemoError] = useState("");
+
+    const handleDemoClick = async () => {
+        setDemoLoading(true);
+        setDemoError("");
+        const res = await login("demo@budget.app", "demo1234");
+        if (res.ok) {
+            navigate("/dashboard");
+        } else {
+            setDemoError(res.error || "Failed to log into demo");
+            setDemoLoading(false);
+        }
+    };
+
     const [activeDemo, setActiveDemo] = useState(0);
     const [chatMessages, setChatMessages] = useState([
         { sender: "user", text: AI_DEMOS[0].query },
@@ -136,24 +154,36 @@ export default function Landing() {
                             A calm, honest budget companion. Log transactions, import statements,
                             and get insights that read like a friend — not a spreadsheet.
                         </p>
-                        <div className="mt-10 flex flex-wrap items-center gap-4">
-                            <Link
-                                to="/signup"
-                                data-testid="hero-cta-signup"
-                                className="group inline-flex items-center gap-2 h-12 px-7 bg-brand hover:bg-brand-hover text-white rounded-sm text-sm font-medium tracking-wide transition-all hover:-translate-y-px"
-                            >
-                                Start for free
-                                <ArrowRight size={16} weight="bold" className="transition group-hover:translate-x-0.5" />
-                            </Link>
-                            <Link
-                                to="/login"
-                                data-testid="hero-cta-login"
-                                className="h-12 px-7 inline-flex items-center text-ink-700 hover:text-brand text-sm font-medium tracking-wide underline underline-offset-4 decoration-sand-300 hover:decoration-brand"
-                            >
-                                I already have an account
-                            </Link>
+                        <div className="mt-10 flex flex-col gap-2">
+                            <div className="flex flex-wrap items-center gap-4">
+                                <Link
+                                    to="/signup"
+                                    data-testid="hero-cta-signup"
+                                    className="group inline-flex items-center gap-2 h-12 px-7 bg-brand hover:bg-brand-hover text-white rounded-sm text-sm font-medium tracking-wide transition-all hover:-translate-y-px"
+                                >
+                                    Start for free
+                                    <ArrowRight size={16} weight="bold" className="transition group-hover:translate-x-0.5" />
+                                </Link>
+                                <button
+                                    onClick={handleDemoClick}
+                                    disabled={demoLoading}
+                                    className="inline-flex items-center justify-center h-12 px-7 bg-white border border-sand-300 hover:border-brand hover:text-brand text-ink-700 rounded-sm text-sm font-medium tracking-wide transition-all hover:-translate-y-px disabled:opacity-50"
+                                >
+                                    {demoLoading ? "Loading Demo…" : "Try Instant Demo"}
+                                </button>
+                                <Link
+                                    to="/login"
+                                    data-testid="hero-cta-login"
+                                    className="h-12 px-7 inline-flex items-center text-ink-700 hover:text-brand text-sm font-medium tracking-wide underline underline-offset-4 decoration-sand-300 hover:decoration-brand"
+                                >
+                                    I already have an account
+                                </Link>
+                            </div>
+                            {demoError && <div className="text-xs text-alertwarn-text font-medium mt-1">{demoError}</div>}
                         </div>
                         <div className="mt-10 flex flex-wrap items-center gap-6 text-xs text-ink-400 tracking-wide">
+                            <span>AI-Powered Insights</span>
+                            <span className="h-1 w-1 bg-sand-300 rounded-full" />
                             <span>No credit card</span>
                             <span className="h-1 w-1 bg-sand-300 rounded-full" />
                             <span>Works in ₹ / INR</span>

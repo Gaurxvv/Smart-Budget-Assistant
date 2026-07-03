@@ -61,13 +61,27 @@ function parseMarkdown(text) {
 }
 
 export default function AIChat() {
-    const [messages, setMessages] = useState([
-        {
-            sender: "ai",
-            text: "Hello! I am your AI Finance Advisor. I can analyze your transactions, offer saving tips, or help you structure your monthly budget. Ask me anything!",
-            timestamp: new Date()
+    const [messages, setMessages] = useState(() => {
+        try {
+            const saved = sessionStorage.getItem("sba_chat_messages");
+            if (saved) {
+                const parsed = JSON.parse(saved);
+                return parsed.map(m => ({
+                    ...m,
+                    timestamp: m.timestamp ? new Date(m.timestamp) : new Date()
+                }));
+            }
+        } catch (e) {
+            console.error("Failed to parse cached chat messages", e);
         }
-    ]);
+        return [
+            {
+                sender: "ai",
+                text: "Hello! I am your AI Finance Advisor. I can analyze your transactions, offer saving tips, or help you structure your monthly budget. Ask me anything!",
+                timestamp: new Date()
+            }
+        ];
+    });
     const [input, setInput] = useState("");
     const [loading, setLoading] = useState(false);
     const [err, setErr] = useState("");
@@ -76,6 +90,11 @@ export default function AIChat() {
     const scrollToBottom = () => {
         chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
     };
+
+    // Save to sessionStorage when messages update
+    useEffect(() => {
+        sessionStorage.setItem("sba_chat_messages", JSON.stringify(messages));
+    }, [messages]);
 
     useEffect(() => {
         scrollToBottom();

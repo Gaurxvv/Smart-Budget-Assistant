@@ -1,5 +1,5 @@
-import { useEffect, useState, useCallback } from "react";
-import { api, fmtINR, API } from "../lib/api";
+import { useEffect, useState, useCallback, useMemo } from "react";
+import { api, fmtINR } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import Navbar from "../components/Navbar";
 import CategoryPieChart from "../components/CategoryPieChart";
@@ -13,9 +13,10 @@ import SavingTipsModal from "../components/SavingTipsModal";
 import { toast } from "sonner";
 import { Link } from "react-router-dom";
 import Skeleton from "../components/ui/skeleton";
+import CustomSelect from "../components/CustomSelect";
 import {
     Wallet, TrendUp, Target, ListBullets, Lightbulb,
-    WarningCircle, Plus, FileArrowUp, DownloadSimple, PiggyBank,
+    WarningCircle, Plus, FileArrowUp, DownloadSimple, PiggyBank, CaretDown,
 } from "@phosphor-icons/react";
 
 export default function Dashboard() {
@@ -27,12 +28,46 @@ export default function Dashboard() {
     const [tipsOpen, setTipsOpen] = useState(false);
     const [downloading, setDownloading] = useState(false);
 
-    const load = useCallback(async () => {
-        const { data } = await api.get("/dashboard/summary");
-        setSummary(data);
-    }, []);
+    // Selected month state (YYYY-MM)
+    const [selectedMonth, setSelectedMonth] = useState(() => new Date().toISOString().slice(0, 7));
 
-    useEffect(() => { load(); }, [load]);
+    // Generate month options dynamically based on active transactions
+    const monthOptions = useMemo(() => {
+        const monthsSet = new Set();
+
+        // 1. Add current month
+        const currentDate = new Date();
+        const currentMonthKey = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, "0")}`;
+        monthsSet.add(currentMonthKey);
+
+        // 2. Add any historical months with existing transactions
+        if (summary?.active_months) {
+            summary.active_months.forEach(m => {
+                if (m && m.length === 7) monthsSet.add(m);
+            });
+        }
+
+        // Sort keys descending (latest month first)
+        const sortedKeys = Array.from(monthsSet).sort().reverse();
+        return sortedKeys.map((key) => {
+            const [year, month] = key.split("-");
+            const date = new Date(parseInt(year), parseInt(month) - 1, 1);
+            return {
+                value: key,
+                label: date.toLocaleDateString("en-US", { month: "long", year: "numeric" })
+            };
+        });
+    }, [summary]);
+
+    const load = useCallback(async () => {
+        const { data } = await api.get(`/dashboard/summary?month=${selectedMonth}`);
+        setSummary(data);
+    }, [selectedMonth]);
+
+    useEffect(() => {
+        setSummary(null);
+        load();
+    }, [selectedMonth, load]);
 
     // Fire a toast when new summary shows danger alerts (budget exceeded)
     useEffect(() => {
@@ -46,14 +81,13 @@ export default function Dashboard() {
     const downloadReport = async () => {
         setDownloading(true);
         try {
-            const res = await api.get("/report/monthly", {
+            const res = await api.get(`/report/monthly?month=${selectedMonth}`, {
                 responseType: "blob",
             });
             const url = URL.createObjectURL(res.data);
             const a = document.createElement("a");
             a.href = url;
-            const month = new Date().toISOString().slice(0, 7);
-            a.download = `smart-budget-${month}.pdf`;
+            a.download = `smart-budget-${selectedMonth}.pdf`;
             document.body.appendChild(a);
             a.click();
             a.remove();
@@ -170,14 +204,21 @@ export default function Dashboard() {
                 <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-6 mb-10">
                     <div>
                         <div className="text-xs tracking-[0.2em] uppercase font-bold text-ink-400">
-                            {new Date().toLocaleDateString("en-IN", { month: "long", year: "numeric" })}
+                            {monthOptions.find(o => o.value === selectedMonth)?.label}
                         </div>
                         <h1 className="font-heading text-4xl md:text-5xl tracking-tighter font-light text-ink-900 mt-1">
-                            Hello, <span className="italic font-medium text-brand">{user?.name?.split(" ")[0]}</span>.
+                            Hello, <span className="italic font-medium text-brand">{user?.name?.split(" ")[0]}</span><span className="ml-0.5">.</span>
                         </h1>
-                        <p className="text-ink-500 mt-2">Here's where your money went this month.</p>
+                        <p className="text-ink-500 mt-2">Here's where your money went in {monthOptions.find(o => o.value === selectedMonth)?.label}.</p>
                     </div>
                     <div className="flex flex-wrap gap-2">
+                        <CustomSelect
+                            value={selectedMonth}
+                            onChange={setSelectedMonth}
+                            options={monthOptions}
+                            btnClassName="!h-11 !px-4 !rounded-sm !text-sm !font-medium !text-ink-700 !border-sand-300 hover:!border-brand hover:!text-brand"
+                            className="min-w-[150px]"
+                        />
                         <button onClick={() => setBudgetOpen(true)} data-testid="set-budget-btn" className="inline-flex items-center gap-2 h-11 px-5 bg-white border border-sand-300 hover:border-brand hover:text-brand rounded-sm text-sm font-medium transition">
                             <Target size={16} /> {budget > 0 ? "Edit budget" : "Set budget"}
                         </button>
@@ -244,7 +285,7 @@ export default function Dashboard() {
                     </div>
                     <div className="lg:col-span-3 bg-white border border-sand-200 rounded-sm p-6">
                         <h3 className="font-heading text-xl tracking-tight font-medium text-ink-900">Daily spend</h3>
-                        <p className="text-xs text-ink-400 mt-1">This month, day-by-day.</p>
+                        <p className="text-xs text-ink-400 mt-1">For the selected month period.</p>
                         <div className="mt-4">
                             <TrendBarChart data={summary.daily_trend} />
                         </div>
@@ -338,7 +379,7 @@ export default function Dashboard() {
             />
             <SavingTipsModal
                 open={tipsOpen} onClose={() => setTipsOpen(false)}
-                tips={summary.saving_tips || {}}
+                month={selectedMonth}
             />
         </div>
     );

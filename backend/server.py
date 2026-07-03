@@ -200,6 +200,7 @@ class UserOut(BaseModel):
     name: str
     email: EmailStr
     monthly_budget: float = 0.0
+    created_at: Optional[str] = None
 
 class AuthOut(BaseModel):
     user: UserOut
@@ -213,6 +214,8 @@ class TransactionIn(BaseModel):
     amount: float = Field(gt=0)
     date: Optional[str] = None  # ISO date
     category: Optional[str] = None
+    is_recurring: Optional[bool] = False
+    day_of_month: Optional[int] = 1
 
 class TransactionOut(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -243,6 +246,22 @@ class ImportSaveIn(BaseModel):
     items: List[ImportItem]
     source: Literal["json", "pdf"]
 
+class RecurringTemplateIn(BaseModel):
+    description: str = Field(min_length=1, max_length=200)
+    amount: float = Field(gt=0)
+    category: str
+    day_of_month: int = Field(ge=1, le=31)
+
+class RecurringTemplateOut(BaseModel):
+    id: str
+    user_id: str
+    description: str
+    amount: float
+    category: str
+    day_of_month: int
+    last_generated_month: Optional[str] = None
+    created_at: str
+
 class ChatMessage(BaseModel):
     role: Literal["user", "assistant"]
     content: str
@@ -255,6 +274,49 @@ class ChatIn(BaseModel):
 def make_tx_hash(user_id: str, desc: str, amount: float, date_str: str) -> str:
     raw = f"{user_id}|{(desc or '').lower().strip()}|{round(float(amount), 2)}|{date_str}"
     return hashlib.sha256(raw.encode()).hexdigest()
+
+async def check_and_generate_recurring(user_id: str):
+    try:
+        templates = await db.recurring_templates.find({"user_id": user_id}).to_list(100)
+        current_date = datetime.now(timezone.utc).date()
+        current_month_str = current_date.strftime("%Y-%m")
+        
+        for temp in templates:
+            if temp.get("last_generated_month") == current_month_str:
+                continue
+                
+            day = int(temp.get("day_of_month", 1))
+            import calendar
+            _, last_day = calendar.monthrange(current_date.year, current_date.month)
+            gen_day = min(day, last_day)
+            gen_date_str = f"{current_date.year}-{current_date.month:02d}-{gen_day:02d}"
+            
+            tx_id = str(uuid.uuid4())
+            doc = {
+                "id": tx_id,
+                "user_id": user_id,
+                "description": temp["description"],
+                "amount": float(temp["amount"]),
+                "date": gen_date_str,
+                "category": temp["category"],
+                "import_source": "manual",
+                "created_at": datetime.now(timezone.utc).isoformat(),
+                "hash": make_tx_hash(user_id, temp["description"], temp["amount"], gen_date_str),
+            }
+            
+            # Check duplicate hash
+            dup = await db.transactions.find_one({"hash": doc["hash"]})
+            if not dup:
+                await db.transactions.insert_one(doc)
+                logger.info(f"Automatically generated recurring transaction '{temp['description']}' for {current_month_str}")
+                
+            # Update template
+            await db.recurring_templates.update_one(
+                {"id": temp["id"]},
+                {"$set": {"last_generated_month": current_month_str}}
+            )
+    except Exception as e:
+        logger.error(f"Error generating recurring transactions: {e}")
 
 def today_iso() -> str:
     return datetime.now(timezone.utc).date().isoformat()
@@ -334,7 +396,7 @@ async def logout(response: Response):
 @api.get("/auth/me", response_model=UserOut)
 async def me(user=Depends(get_current_user)):
     return {"id": user["id"], "name": user["name"], "email": user["email"],
-            "monthly_budget": user.get("monthly_budget", 0.0)}
+            "monthly_budget": user.get("monthly_budget", 0.0), "created_at": user.get("created_at")}
 
 # ---------- Budget ----------
 @api.get("/budget")
@@ -349,6 +411,7 @@ async def set_budget(payload: BudgetIn, user=Depends(get_current_user)):
 # ---------- Transactions CRUD ----------
 @api.get("/transactions", response_model=List[TransactionOut])
 async def list_transactions(user=Depends(get_current_user)):
+    await check_and_generate_recurring(user["id"])
     txs = await db.transactions.find({"user_id": user["id"]}, {"_id": 0}).sort("date", -1).to_list(1000)
     return txs
 
@@ -368,6 +431,32 @@ async def create_transaction(payload: TransactionIn, user=Depends(get_current_us
         "hash": make_tx_hash(user["id"], payload.description, payload.amount, d),
     }
     await db.transactions.insert_one(doc)
+
+    # Atomically create recurring template if checked
+    if payload.is_recurring:
+        try:
+            existing_t = await db.recurring_templates.find_one({
+                "user_id": user["id"],
+                "description": doc["description"],
+                "amount": doc["amount"],
+                "category": doc["category"],
+            })
+            if not existing_t:
+                template_doc = {
+                    "id": str(uuid.uuid4()),
+                    "user_id": user["id"],
+                    "description": doc["description"],
+                    "amount": doc["amount"],
+                    "category": doc["category"],
+                    "day_of_month": max(1, min(31, int(payload.day_of_month or 1))),
+                    "created_at": datetime.now(timezone.utc).isoformat(),
+                    "last_generated_month": d[:7],
+                }
+                await db.recurring_templates.insert_one(template_doc)
+        except Exception as e:
+            logger.error(f"Failed to create recurring template atomically: {e}")
+            raise HTTPException(500, f"Transaction saved, but failed to register recurring rule: {e}")
+
     doc.pop("_id", None)
     return doc
 
@@ -394,6 +483,36 @@ async def delete_transaction(tx_id: str, user=Depends(get_current_user)):
     res = await db.transactions.delete_one({"id": tx_id, "user_id": user["id"]})
     if res.deleted_count == 0:
         raise HTTPException(404, "Transaction not found")
+    return {"ok": True}
+
+# ---------- Recurring Expense Templates CRUD ----------
+@api.get("/recurring", response_model=List[RecurringTemplateOut])
+async def list_recurring_templates(user=Depends(get_current_user)):
+    templates = await db.recurring_templates.find({"user_id": user["id"]}, {"_id": 0}).sort("created_at", -1).to_list(100)
+    return templates
+
+@api.post("/recurring", response_model=RecurringTemplateOut)
+async def create_recurring_template(payload: RecurringTemplateIn, user=Depends(get_current_user)):
+    template_id = str(uuid.uuid4())
+    doc = {
+        "id": template_id,
+        "user_id": user["id"],
+        "description": payload.description.strip(),
+        "amount": float(payload.amount),
+        "category": payload.category,
+        "day_of_month": int(payload.day_of_month),
+        "last_generated_month": None,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.recurring_templates.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+@api.delete("/recurring/{template_id}")
+async def delete_recurring_template(template_id: str, user=Depends(get_current_user)):
+    res = await db.recurring_templates.delete_one({"id": template_id, "user_id": user["id"]})
+    if res.deleted_count == 0:
+        raise HTTPException(404, "Recurring template not found")
     return {"ok": True}
 
 # ---------- Dashboard ----------
@@ -598,8 +717,26 @@ def generate_suggestions(by_cat: dict, total: float, budget: float):
     return sug[:5]
 
 @api.get("/dashboard/summary")
-async def dashboard_summary(user=Depends(get_current_user)):
-    start, end = month_bounds()
+async def dashboard_summary(month: Optional[str] = None, user=Depends(get_current_user)):
+    await check_and_generate_recurring(user["id"])
+    if month:
+        try:
+            parts = month.split("-")
+            year = int(parts[0])
+            m = int(parts[1])
+            start = f"{year}-{m:02d}-01"
+            import calendar
+            _, last_day = calendar.monthrange(year, m)
+            end = f"{year}-{m:02d}-{last_day:02d}T23:59:59"
+            if m == 12:
+                end = f"{year+1}-01-01"
+            else:
+                end = f"{year}-{m+1:02d}-01"
+        except Exception:
+            start, end = month_bounds()
+    else:
+        start, end = month_bounds()
+        
     txs = await db.transactions.find(
         {"user_id": user["id"], "date": {"$gte": start, "$lt": end}}, {"_id": 0}
     ).to_list(5000)
@@ -617,23 +754,9 @@ async def dashboard_summary(user=Depends(get_current_user)):
         daily[t["date"]] += float(t["amount"])
     trend = [{"date": k, "amount": round(v, 2)} for k, v in sorted(daily.items())]
 
-    # Caching check for saving tips
-    cached = user.get("cached_saving_tips")
-    if cached and cached.get("tx_count") == len(txs) and cached.get("total_spending") == total:
-        saving_tips = cached.get("tips")
-    else:
-        saving_tips = await generate_saving_tips(by_cat)
-        # Update user cache in DB
-        await db.users.update_one(
-            {"id": user["id"]},
-            {"$set": {
-                "cached_saving_tips": {
-                    "tx_count": len(txs),
-                    "total_spending": total,
-                    "tips": saving_tips
-                }
-            }}
-        )
+    # Find all transaction dates for the user to determine active months dynamically
+    all_txs_dates = await db.transactions.find({"user_id": user["id"]}, {"date": 1}).to_list(10000)
+    active_months = sorted(list(set(t["date"][:7] for t in all_txs_dates if "date" in t)), reverse=True)
 
     return {
         "total_spending": round(total, 2),
@@ -647,11 +770,50 @@ async def dashboard_summary(user=Depends(get_current_user)):
         "alerts": generate_alerts(by_cat, total, budget, txs),
         "insights": generate_insights(by_cat, total, budget, txs),
         "suggestions": generate_suggestions(by_cat, total, budget),
-        "saving_tips": saving_tips,
         "recent_transactions": recent,
         "daily_trend": trend,
         "period": {"start": start, "end": end},
+        "active_months": active_months,
     }
+
+@api.get("/dashboard/tips")
+async def get_saving_tips(month: Optional[str] = None, user=Depends(get_current_user)):
+    if month:
+        try:
+            parts = month.split("-")
+            year = int(parts[0])
+            m = int(parts[1])
+            start = f"{year}-{m:02d}-01"
+            if m == 12:
+                end = f"{year+1}-01-01"
+            else:
+                end = f"{year}-{m+1:02d}-01"
+        except Exception:
+            start, end = month_bounds()
+    else:
+        start, end = month_bounds()
+
+    txs = await db.transactions.find(
+        {"user_id": user["id"], "date": {"$gte": start, "$lt": end}}, {"_id": 0}
+    ).to_list(5000)
+    total, by_cat = calculate_totals(txs)
+
+    cached = user.get("cached_saving_tips")
+    if cached and cached.get("tx_count") == len(txs) and cached.get("total_spending") == total:
+        saving_tips = cached.get("tips")
+    else:
+        saving_tips = await generate_saving_tips(by_cat)
+        await db.users.update_one(
+            {"id": user["id"]},
+            {"$set": {
+                "cached_saving_tips": {
+                    "tx_count": len(txs),
+                    "total_spending": total,
+                    "tips": saving_tips
+                }
+            }}
+        )
+    return saving_tips
 
 # ---------- Import ----------
 def _parse_json_transactions(raw_bytes: bytes) -> List[dict]:
@@ -928,8 +1090,25 @@ def _build_monthly_pdf(user: dict, summary: dict, txs: List[dict]) -> io.BytesIO
     return buf
 
 @api.get("/report/monthly")
-async def monthly_report(user=Depends(get_current_user)):
-    start, end = month_bounds()
+async def monthly_report(month: Optional[str] = None, user=Depends(get_current_user)):
+    if month:
+        try:
+            parts = month.split("-")
+            year = int(parts[0])
+            m = int(parts[1])
+            start = f"{year}-{m:02d}-01"
+            import calendar
+            _, last_day = calendar.monthrange(year, m)
+            end = f"{year}-{m:02d}-{last_day:02d}T23:59:59"
+            if m == 12:
+                end = f"{year+1}-01-01"
+            else:
+                end = f"{year}-{m+1:02d}-01"
+        except Exception:
+            start, end = month_bounds()
+    else:
+        start, end = month_bounds()
+        
     txs = await db.transactions.find(
         {"user_id": user["id"], "date": {"$gte": start, "$lt": end}}, {"_id": 0}
     ).to_list(5000)
@@ -1013,11 +1192,27 @@ async def scan_receipt(file: UploadFile = File(...), user=Depends(get_current_us
         "Analyze the provided receipt/invoice image and extract transaction details.\n"
         "Please extract:\n"
         "1. The merchant name (as 'description')\n"
-        "2. The total amount spent (as 'amount', a float/number)\n"
-        "3. The transaction date (as 'date' in YYYY-MM-DD format. If no date is found, use today's date)\n"
-        "4. The best category from: Food, Transport, Bills, Shopping, Entertainment, Health, Others.\n\n"
+        "2. A normalized, clean merchant name (as 'normalized_merchant', e.g. 'Zomato', 'Starbucks', 'Uber', 'D-Mart')\n"
+        "3. The total amount spent (as 'amount', a float/number)\n"
+        "4. The transaction date (as 'date' in YYYY-MM-DD format. If no date is found, use today's date)\n"
+        "5. The best category from: Food, Transport, Bills, Shopping, Entertainment, Health, Others.\n"
+        "6. Two other possible category suggestions (as 'alternative_categories', a list of strings from the same set)\n"
+        "7. A confidence score between 0.0 and 1.0 for each extracted field (as 'confidence', an object with keys: 'description', 'amount', 'date', 'category')\n\n"
         "Return ONLY a valid raw JSON object. Do NOT put markdown block around it. The JSON must match this structure:\n"
-        "{\"description\": \"Merchant Name\", \"amount\": 120.50, \"date\": \"YYYY-MM-DD\", \"category\": \"Food\"}"
+        "{\n"
+        "  \"description\": \"Merchant Name\",\n"
+        "  \"normalized_merchant\": \"Merchant\",\n"
+        "  \"amount\": 120.50,\n"
+        "  \"date\": \"YYYY-MM-DD\",\n"
+        "  \"category\": \"Food\",\n"
+        "  \"alternative_categories\": [\"Shopping\", \"Others\"],\n"
+        "  \"confidence\": {\n"
+        "    \"description\": 0.95,\n"
+        "    \"amount\": 0.98,\n"
+        "    \"date\": 0.90,\n"
+        "    \"category\": 0.85\n"
+        "  }\n"
+        "}"
     )
     
     try:
@@ -1049,9 +1244,54 @@ async def scan_receipt(file: UploadFile = File(...), user=Depends(get_current_us
         data = parse_llm_json(raw_text)
         data["amount"] = abs(float(data.get("amount") or 0.0))
         data["date"] = parse_date_any(data.get("date"))
+        
         valid_cats = {"Food", "Transport", "Bills", "Shopping", "Entertainment", "Health", "Others"}
-        if data.get("category") not in valid_cats:
-            data["category"] = "Others"
+        category = data.get("category")
+        if category not in valid_cats:
+            category = "Others"
+        data["category"] = category
+        
+        # Alternatives validation
+        alts = data.get("alternative_categories") or []
+        alts = [c for c in alts if c in valid_cats and c != category]
+        if not alts:
+            alts = [c for c in valid_cats if c != category][:2]
+        data["alternative_categories"] = alts
+        
+        # Normalized merchant fallback
+        if not data.get("normalized_merchant"):
+            data["normalized_merchant"] = data.get("description", "Unknown")
+            
+        # Confidence fallback
+        conf = data.get("confidence") or {}
+        data["confidence"] = {
+            "description": float(conf.get("description") or 0.8),
+            "amount": float(conf.get("amount") or 0.8),
+            "date": float(conf.get("date") or 0.8),
+            "category": float(conf.get("category") or 0.8)
+        }
+        
+        # Duplicate detection check
+        potential_dups = await db.transactions.find({
+            "user_id": user["id"],
+            "date": data["date"],
+            "amount": data["amount"]
+        }).to_list(100)
+        
+        is_duplicate = False
+        duplicate_reason = ""
+        if potential_dups:
+            is_duplicate = True
+            h = make_tx_hash(user["id"], data["description"], data["amount"], data["date"])
+            exact_match = any(d.get("hash") == h for d in potential_dups)
+            if exact_match:
+                duplicate_reason = f"An exact match for this transaction ({data['description']}, Rs. {data['amount']}) already exists on {data['date']}."
+            else:
+                existing_desc = potential_dups[0].get("description", "existing transaction")
+                duplicate_reason = f"A similar transaction '{existing_desc}' with amount Rs. {data['amount']} already exists on {data['date']}."
+                
+        data["is_duplicate"] = is_duplicate
+        data["duplicate_reason"] = duplicate_reason
             
         return data
     except Exception as e:
