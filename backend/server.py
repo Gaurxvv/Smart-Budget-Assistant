@@ -33,7 +33,7 @@ TOKEN_EXPIRE_MIN = 60 * 24 * 7  # 7 days
 client = AsyncIOMotorClient(MONGO_URL)
 db = client[DB_NAME]
 
-app = FastAPI(title="Smart Budget Assistant API")
+app = FastAPI(title="PocketPilot API")
 api = APIRouter(prefix="/api")
 
 logging.basicConfig(level=logging.INFO)
@@ -77,7 +77,7 @@ def parse_llm_json(raw_text: str) -> dict:
     
     return json.loads(raw_text)
 
-async def generate_llm_text(prompt: str, model: str = "moonshotai/kimi-k2.6") -> str:
+async def generate_llm_text(prompt: str, model: str = "meta/llama-3.1-8b-instruct") -> str:
     if nvidia_client:
         try:
             response = await nvidia_client.chat.completions.create(
@@ -838,39 +838,134 @@ def _parse_json_transactions(raw_bytes: bytes) -> List[dict]:
         out.append({"description": desc, "amount": amt, "date": dt})
     return out
 
-PDF_ROW_RE = re.compile(
-    r"(?P<date>\d{1,2}[-/ ][A-Za-z0-9]{1,9}[-/ ]\d{2,4}|\d{4}-\d{2}-\d{2})\s+"
-    r"(?P<desc>.+?)\s+"
-    r"(?P<amount>-?\d{1,3}(?:[,\d]{0,})?(?:\.\d{1,2})?)\s*$",
-    re.MULTILINE,
-)
+def clean_description(desc: str) -> str:
+    # Remove trailing reference numbers
+    tokens = desc.split()
+    while tokens:
+        last = tokens[-1].strip("-")
+        # Check if it looks like a ref number, UUID, or transaction code
+        if (re.match(r"^(UPI-\d+|[0-9A-Za-z]{3,8}CC-[0-9A-Za-z-]+|\d{12})$", last) or
+            re.match(r"^[A-Za-z0-9]{10,}$", last)):
+            tokens.pop()
+        else:
+            break
+    desc = " ".join(tokens).strip()
+    
+    # Clean up UPI transfers to show human-readable name
+    if desc.upper().startswith("UPI/"):
+        parts = [p.strip() for p in desc.split("/") if p.strip()]
+        if len(parts) >= 2:
+            payee = parts[1]
+            detail = ""
+            if len(parts) >= 5 and parts[4].lower() not in {"sent from pa", "sent using p", "paid via sup"}:
+                detail = parts[4]
+            elif len(parts) >= 4 and parts[3].lower() not in {"sent from pa", "sent using p", "paid via sup"} and not parts[3].isdigit():
+                detail = parts[3]
+                
+            if payee.upper() == "UPI":
+                if len(parts) >= 3:
+                    payee = parts[2]
+            
+            if detail:
+                return f"{payee} ({detail})"
+            return payee
 
+    # Clean up card number placeholder noise
+    desc = re.sub(r"\s+X\d+\s+", " ", desc)
+    return desc
+
+# Improved PDF transaction line parser
 def _parse_pdf_transactions(raw_bytes: bytes) -> List[dict]:
     try:
         reader = PdfReader(io.BytesIO(raw_bytes))
         text = "\n".join((p.extract_text() or "") for p in reader.pages)
     except Exception:
         raise HTTPException(400, "Could not read PDF. Please upload a valid text-based PDF statement.")
+    
     out = []
+    
+    # Regex to find date at start of the line (optionally preceded by a row number/ID)
+    # e.g., "21 06 Jul 2026" or "06 Jul 2026" or "2026-07-06"
+    date_pattern = re.compile(
+        r"^(?:\d+\s+)?(?P<date_str>\d{1,2}[-/ ](?:[A-Za-z]{3,9}|\d{1,2})[-/ ]\d{2,4}|\d{4}-\d{2}-\d{2})"
+    )
+    
+    def is_money(s):
+        # Allow optional negative/positive sign, commas, and decimal point
+        # e.g., 4,591.00, -171.00, 39.00, 28919.52
+        return bool(re.match(r"^-?\+?\d{1,3}(?:,\d{3})*(?:\.\d{2})?$", s)) or bool(re.match(r"^-?\+?\d+(?:\.\d{1,2})?$", s))
+
+    buffer = []
+    
     for line in text.splitlines():
         line = line.strip()
         if not line:
             continue
-        m = PDF_ROW_RE.search(line)
-        if not m:
+            
+        m_date = date_pattern.match(line)
+        if m_date:
+            # If we had a previous buffer, discard it and start new
+            buffer = [line]
+        elif buffer:
+            # Append to current transaction buffer
+            buffer.append(line)
+        else:
+            # No active transaction and doesn't start with a date, skip
             continue
-        try:
-            amt = float(m.group("amount").replace(",", ""))
-        except Exception:
+            
+        # Check if the combined buffer is complete
+        combined = " ".join(buffer)
+        m_combined_date = date_pattern.match(combined)
+        if not m_combined_date:
+            buffer = []
             continue
-        if amt <= 0:
+            
+        date_str = m_combined_date.group("date_str")
+        remaining = combined[m_combined_date.end():].strip()
+        if not remaining:
             continue
-        desc = m.group("desc").strip()
-        dt = parse_date_any(m.group("date"))
-        if not desc:
+            
+        tokens = remaining.split()
+        if not tokens:
             continue
-        out.append({"description": desc, "amount": amt, "date": dt})
+            
+        money_tokens = []
+        desc_tokens = list(tokens)
+        
+        while desc_tokens:
+            last_token = desc_tokens[-1]
+            clean_token = last_token.replace("₹", "").replace("Rs.", "").strip()
+            if is_money(clean_token):
+                money_tokens.insert(0, clean_token)
+                desc_tokens.pop()
+            else:
+                break
+                
+        # If we have money tokens at the end, the transaction row is complete
+        if money_tokens:
+            if len(money_tokens) >= 2:
+                amount_str = money_tokens[-2]
+            else:
+                amount_str = money_tokens[0]
+                
+            description = " ".join(desc_tokens).strip()
+            if description:
+                lower_desc = description.lower()
+                skip_keywords = {"balance", "balance b/f", "opening balance", "closing balance", "brought forward", "carried forward", "statement summary", "statement period"}
+                if not any(k in lower_desc for k in skip_keywords):
+                    try:
+                        amt = float(amount_str.replace(",", ""))
+                        if amt > 0:
+                            dt = parse_date_any(date_str)
+                            cleaned_desc = clean_description(description)
+                            out.append({"description": cleaned_desc, "amount": amt, "date": dt})
+                    except Exception:
+                        pass
+            # Clear the buffer
+            buffer = []
+            
     return out
+
 
 @api.post("/transactions/import", response_model=ImportPreviewOut)
 async def import_preview(file: UploadFile = File(...), user=Depends(get_current_user)):
@@ -954,7 +1049,7 @@ def _build_monthly_pdf(user: dict, summary: dict, txs: List[dict]) -> io.BytesIO
         buf, pagesize=A4,
         leftMargin=18 * mm, rightMargin=18 * mm,
         topMargin=18 * mm, bottomMargin=18 * mm,
-        title=f"Smart Budget Report - {user['name']}",
+        title=f"PocketPilot Report - {user['name']}",
     )
     styles = getSampleStyleSheet()
     h1 = ParagraphStyle("h1", parent=styles["Heading1"], fontName="Helvetica-Bold",
@@ -971,7 +1066,7 @@ def _build_monthly_pdf(user: dict, summary: dict, txs: List[dict]) -> io.BytesIO
     story = []
     period_start = summary["period"]["start"]
     month_name = datetime.fromisoformat(period_start).strftime("%B %Y")
-    story.append(Paragraph(f"Smart Budget Report", h1))
+    story.append(Paragraph(f"PocketPilot Report", h1))
     story.append(Paragraph(f"{user['name']} &nbsp;·&nbsp; {user['email']} &nbsp;·&nbsp; {month_name}", sub))
 
     # Summary KPIs
@@ -1081,7 +1176,7 @@ def _build_monthly_pdf(user: dict, summary: dict, txs: List[dict]) -> io.BytesIO
     story.append(tx_t)
     story.append(Spacer(1, 12))
     story.append(Paragraph(
-        f"Generated on {datetime.now(timezone.utc).strftime('%d %b %Y, %H:%M UTC')} &nbsp;·&nbsp; Smart Budget Assistant",
+        f"Generated on {datetime.now(timezone.utc).strftime('%d %b %Y, %H:%M UTC')} &nbsp;·&nbsp; PocketPilot",
         small,
     ))
 
@@ -1159,7 +1254,7 @@ async def ai_chat(payload: ChatIn, user=Depends(get_current_user)):
         history_context += "\n"
         
     prompt = (
-        "You are an expert AI Personal Finance Advisor for Smart Budget Assistant.\n"
+        "You are an expert AI Personal Finance Advisor for PocketPilot.\n"
         f"User Details:\nName: {user['name']}\n"
         f"Monthly Budget: Rs. {budget}\nTotal Spending this month: Rs. {total_spend}\n\n"
         f"Current Month's Transactions:\n{tx_summary or 'No transactions recorded yet this month.'}\n\n"
@@ -1317,7 +1412,7 @@ async def startup():
             "monthly_budget": 50000.0,
             "created_at": datetime.now(timezone.utc).isoformat(),
         })
-    logger.info("Smart Budget Assistant API ready.")
+    logger.info("PocketPilot API ready.")
 
 @app.on_event("shutdown")
 async def shutdown():

@@ -107,6 +107,9 @@ export default function Transactions() {
         loadRecurring();
     }, [load, loadRecurring]);
 
+    const [page, setPage] = useState(1);
+    const itemsPerPage = 20;
+
     const filtered = useMemo(() => {
         const q = search.trim().toLowerCase();
         return txs.filter((t) =>
@@ -116,10 +119,21 @@ export default function Transactions() {
         );
     }, [txs, search, cat, monthFilter]);
 
-    // Group filtered transactions month-wise
+    useEffect(() => {
+        setPage(1);
+    }, [search, cat, monthFilter]);
+
+    const totalPages = Math.ceil(filtered.length / itemsPerPage);
+
+    const paginatedTxs = useMemo(() => {
+        const startIdx = (page - 1) * itemsPerPage;
+        return filtered.slice(startIdx, startIdx + itemsPerPage);
+    }, [filtered, page]);
+
+    // Group paginated transactions month-wise
     const groupedTxs = useMemo(() => {
         const groups = {};
-        filtered.forEach((t) => {
+        paginatedTxs.forEach((t) => {
             const dateParts = t.date.split("-");
             if (dateParts.length < 2) return;
             const dateObj = new Date(t.date);
@@ -132,7 +146,7 @@ export default function Transactions() {
             groups[monthLabel].push(t);
         });
         return groups;
-    }, [filtered]);
+    }, [paginatedTxs]);
 
     const total = useMemo(() => filtered.reduce((s, t) => s + t.amount, 0), [filtered]);
 
@@ -274,51 +288,115 @@ export default function Transactions() {
                                                 {items.length} transaction{items.length > 1 ? "s" : ""} · {fmtINR(items.reduce((s, x) => s + x.amount, 0))}
                                             </span>
                                         </div>
-                                        <table className="w-full text-sm" data-testid="transactions-table">
-                                            <thead className="bg-sand-100/50 text-ink-500 text-xs uppercase tracking-[0.15em]">
-                                                <tr>
-                                                    <th className="text-left px-4 py-3 font-semibold">Date</th>
-                                                    <th className="text-left px-4 py-3 font-semibold">Description</th>
-                                                    <th className="text-left px-4 py-3 font-semibold">Category</th>
-                                                    <th className="text-left px-4 py-3 font-semibold">Source</th>
-                                                    <th className="text-right px-4 py-3 font-semibold">Amount</th>
-                                                    <th className="text-right px-4 py-3 font-semibold w-24">Actions</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {items.map((t) => (
-                                                    <tr key={t.id} className="border-t border-sand-100 hover:bg-sand-50/40" data-testid={`tx-row-${t.id}`}>
-                                                        <td className="px-4 py-3 font-mono text-xs text-ink-500">{t.date}</td>
-                                                        <td className="px-4 py-3 text-ink-900 font-medium">{t.description}</td>
-                                                        <td className="px-4 py-3"><CategoryBadge category={t.category} /></td>
-                                                        <td className="px-4 py-3 text-xs text-ink-400 uppercase tracking-wider">{t.import_source}</td>
-                                                        <td className="px-4 py-3 text-right font-mono text-ink-900">{fmtINR(t.amount)}</td>
-                                                        <td className="px-4 py-3 text-right">
-                                                            <div className="inline-flex items-center gap-1">
-                                                                <button
-                                                                    onClick={() => { setEditing(t); setModalOpen(true); }}
-                                                                    data-testid={`tx-edit-${t.id}`}
-                                                                    className="h-8 w-8 inline-flex items-center justify-center text-ink-500 hover:text-brand hover:bg-sand-100 rounded-sm"
-                                                                    title="Edit"
-                                                                >
-                                                                    <PencilSimple size={16} />
-                                                                </button>
-                                                                <button
-                                                                    onClick={() => onDelete(t.id)}
-                                                                    data-testid={`tx-delete-${t.id}`}
-                                                                    className="h-8 w-8 inline-flex items-center justify-center text-ink-500 hover:text-alertwarn-text hover:bg-alertwarn-bg rounded-sm"
-                                                                    title="Delete"
-                                                                >
-                                                                    <Trash size={16} />
-                                                                </button>
-                                                            </div>
-                                                        </td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
+                                         {/* Desktop view table */}
+                                         <div className="hidden sm:block">
+                                             <table className="w-full text-sm" data-testid="transactions-table">
+                                                 <thead className="bg-sand-100/50 text-ink-500 text-xs uppercase tracking-[0.15em]">
+                                                     <tr>
+                                                         <th className="text-left px-2 sm:px-4 py-3 font-semibold">Date</th>
+                                                         <th className="text-left px-2 sm:px-4 py-3 font-semibold">Description</th>
+                                                         <th className="text-left px-2 sm:px-4 py-3 font-semibold">Category</th>
+                                                         <th className="hidden sm:table-cell text-left px-2 sm:px-4 py-3 font-semibold">Source</th>
+                                                         <th className="text-right px-2 sm:px-4 py-3 font-semibold">Amount</th>
+                                                         <th className="text-right px-2 sm:px-4 py-3 font-semibold w-16 sm:w-24">Actions</th>
+                                                     </tr>
+                                                 </thead>
+                                                 <tbody>
+                                                     {items.map((t) => (
+                                                         <tr key={t.id} className="border-t border-sand-100 hover:bg-sand-50/40" data-testid={`tx-row-${t.id}`}>
+                                                             <td className="px-2 sm:px-4 py-3 font-mono text-xs text-ink-500 whitespace-nowrap">{t.date}</td>
+                                                             <td className="px-2 sm:px-4 py-3 text-ink-900 font-medium truncate max-w-[100px] sm:max-w-none" title={t.description}>{t.description}</td>
+                                                             <td className="px-2 sm:px-4 py-3"><CategoryBadge category={t.category} /></td>
+                                                             <td className="hidden sm:table-cell px-2 sm:px-4 py-3 text-xs text-ink-400 uppercase tracking-wider">{t.import_source}</td>
+                                                             <td className="px-2 sm:px-4 py-3 text-right font-mono text-ink-900">{fmtINR(t.amount)}</td>
+                                                             <td className="px-2 sm:px-4 py-3 text-right">
+                                                                 <div className="inline-flex items-center gap-0.5 sm:gap-1">
+                                                                     <button
+                                                                         onClick={() => { setEditing(t); setModalOpen(true); }}
+                                                                         data-testid={`tx-edit-${t.id}`}
+                                                                         className="h-8 w-8 inline-flex items-center justify-center text-ink-500 hover:text-brand hover:bg-sand-100 rounded-sm"
+                                                                         title="Edit"
+                                                                     >
+                                                                         <PencilSimple size={16} />
+                                                                     </button>
+                                                                     <button
+                                                                         onClick={() => onDelete(t.id)}
+                                                                         data-testid={`tx-delete-${t.id}`}
+                                                                         className="h-8 w-8 inline-flex items-center justify-center text-ink-500 hover:text-alertwarn-text hover:bg-alertwarn-bg rounded-sm"
+                                                                         title="Delete"
+                                                                     >
+                                                                         <Trash size={16} />
+                                                                     </button>
+                                                                 </div>
+                                                             </td>
+                                                         </tr>
+                                                     ))}
+                                                 </tbody>
+                                             </table>
+                                         </div>
+
+                                         {/* Mobile view list cards */}
+                                         <div className="block sm:hidden divide-y divide-sand-100">
+                                             {items.map((t) => (
+                                                 <div key={t.id} className="p-4 flex flex-col gap-2 hover:bg-sand-50/20" data-testid={`tx-row-mobile-${t.id}`}>
+                                                     <div className="flex justify-between items-start gap-2">
+                                                         <span className="text-sm font-medium text-ink-900 line-clamp-2" title={t.description}>
+                                                             {t.description}
+                                                         </span>
+                                                         <span className="text-sm font-semibold font-mono text-ink-900 whitespace-nowrap">
+                                                             {fmtINR(t.amount)}
+                                                         </span>
+                                                     </div>
+                                                     <div className="flex justify-between items-center text-xs">
+                                                         <div className="flex items-center gap-2">
+                                                             <span className="font-mono text-ink-400">{t.date}</span>
+                                                             <CategoryBadge category={t.category} />
+                                                         </div>
+                                                         <div className="flex items-center gap-1">
+                                                             <button
+                                                                 onClick={() => { setEditing(t); setModalOpen(true); }}
+                                                                 className="h-8 w-8 inline-flex items-center justify-center text-ink-500 hover:text-brand"
+                                                                 title="Edit"
+                                                                     >
+                                                                 <PencilSimple size={16} />
+                                                             </button>
+                                                             <button
+                                                                 onClick={() => onDelete(t.id)}
+                                                                 className="h-8 w-8 inline-flex items-center justify-center text-ink-500 hover:text-alertwarn-text"
+                                                                 title="Delete"
+                                                             >
+                                                                 <Trash size={16} />
+                                                             </button>
+                                                         </div>
+                                                     </div>
+                                                 </div>
+                                             ))}
+                                         </div>
+                                     </div>
+                                 ))
+                             )}
+                            {totalPages > 1 && (
+                                <div className="mt-6 flex flex-col sm:flex-row items-center justify-between gap-4 bg-white border border-sand-200 rounded-sm p-4 shadow-sm text-sm">
+                                    <span className="text-ink-500 font-medium">
+                                        Showing {Math.min(filtered.length, (page - 1) * itemsPerPage + 1)}-{Math.min(filtered.length, page * itemsPerPage)} of {filtered.length} transactions
+                                    </span>
+                                    <div className="flex gap-2">
+                                        <button
+                                            disabled={page === 1}
+                                            onClick={() => setPage(p => Math.max(1, p - 1))}
+                                            className="h-9 px-4 bg-white border border-sand-200 text-ink-700 hover:border-brand hover:text-brand rounded-sm disabled:opacity-40 disabled:hover:text-ink-700 disabled:hover:border-sand-200 transition font-medium text-xs shadow-sm"
+                                        >
+                                            Previous
+                                        </button>
+                                        <button
+                                            disabled={page === totalPages}
+                                            onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                                            className="h-9 px-4 bg-white border border-sand-200 text-ink-700 hover:border-brand hover:text-brand rounded-sm disabled:opacity-40 disabled:hover:text-ink-700 disabled:hover:border-sand-200 transition font-medium text-xs shadow-sm"
+                                        >
+                                            Next
+                                        </button>
                                     </div>
-                                ))
+                                </div>
                             )}
                         </div>
                     </>

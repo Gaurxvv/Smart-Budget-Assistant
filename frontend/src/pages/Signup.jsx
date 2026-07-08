@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { Wallet } from "@phosphor-icons/react";
 
 export default function Signup() {
     const { signup } = useAuth();
@@ -27,14 +26,12 @@ export default function Signup() {
         <div className="min-h-screen bg-sand-50 flex" data-testid="signup-page">
             <div className="flex-1 flex items-center justify-center px-6 py-16">
                 <div className="w-full max-w-sm">
-                    <Link to="/" className="flex items-center gap-2 mb-10">
-                        <div className="h-8 w-8 bg-brand text-white flex items-center justify-center rounded-sm">
-                            <Wallet size={18} weight="duotone" />
-                        </div>
-                        <span className="font-heading text-lg tracking-tight text-ink-900">Smart Budget</span>
+                    <Link to="/" className="flex items-center gap-2.5 mb-10">
+                        <img src="/logo.png" alt="Logo" className="h-12 w-12 object-contain" />
+                        <span className="font-heading text-lg tracking-tight text-ink-900">PocketPilot</span>
                     </Link>
                     <h1 className="font-heading text-3xl tracking-tight font-medium text-ink-900">Create account</h1>
-                    <p className="mt-2 text-sm text-ink-500">60 seconds. No card, no fluff.</p>
+                    <p className="mt-2 text-sm text-ink-500 font-medium">60 seconds. No card, no fluff.</p>
 
                     <form onSubmit={submit} className="mt-8 space-y-5" data-testid="signup-form">
                         <div>

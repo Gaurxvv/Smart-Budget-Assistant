@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
-import { ArrowRight, ChartPieSlice, FileArrowUp, Lightbulb, Target, Robot } from "@phosphor-icons/react";
+import { ArrowRight, ChartPieSlice, FileArrowUp, Lightbulb, Target, Robot, TwitterLogo, GithubLogo, EnvelopeSimple } from "@phosphor-icons/react";
 import { useAuth } from "../context/AuthContext";
 
 const FEATURES = [
@@ -145,10 +145,10 @@ export default function Landing() {
                 <div className="max-w-7xl mx-auto px-6 md:px-10 pt-20 pb-24 md:pt-32 md:pb-40 grid md:grid-cols-5 gap-16 items-center">
                     <div className="md:col-span-3">
                         <div className="inline-flex items-center gap-2 text-xs tracking-[0.2em] uppercase font-bold text-brand bg-brand/5 px-3 py-1.5 border border-brand/20 rounded-sm mb-8">
-                            <span className="h-1.5 w-1.5 bg-brand" /> Smart Budget Assistant
+                            <span className="h-1.5 w-1.5 bg-brand" /> PocketPilot
                         </div>
                         <h1 className="font-heading font-light tracking-tighter text-ink-900 text-5xl md:text-6xl lg:text-7xl leading-[1.02]">
-                            Know where your <span className="italic font-medium text-brand">money really goes.</span>
+                            Know where your <span className="font-handwriting text-brand block sm:inline text-6xl md:text-7xl lg:text-8xl mt-1 sm:mt-0">money really goes.</span>
                         </h1>
                         <p className="mt-8 text-lg text-ink-500 max-w-xl leading-relaxed">
                             A calm, honest budget companion. Log transactions, import statements,
@@ -329,7 +329,7 @@ export default function Landing() {
             <section className="bg-sand-50 border-t border-sand-200">
                 <div className="max-w-7xl mx-auto px-6 md:px-10 py-24 text-center">
                     <h2 className="font-heading text-3xl md:text-5xl tracking-tighter font-light text-ink-900 max-w-2xl mx-auto">
-                        Start your first month in <span className="italic text-brand">under 60 seconds.</span>
+                        Start your first month in <span className="font-handwriting text-brand text-4xl md:text-6xl block sm:inline mt-1 sm:mt-0">under 60 seconds.</span>
                     </h2>
                     <Link
                         to="/signup"
@@ -342,10 +342,59 @@ export default function Landing() {
                 </div>
             </section>
 
-            <footer className="border-t border-sand-200 py-8">
-                <div className="max-w-7xl mx-auto px-6 md:px-10 text-xs text-ink-400 tracking-wide flex justify-between">
-                    <span>© Smart Budget Assistant</span>
-                    <span>Built by Gauravv</span>
+            <footer className="bg-white border-t border-sand-200 text-ink-900 pt-24 pb-8 relative overflow-hidden">
+                {/* Background Giant Text */}
+                <div className="absolute inset-x-0 bottom-16 flex justify-center select-none pointer-events-none">
+                    <span className="font-heading text-[12vw] font-black tracking-widest uppercase text-sand-200/60 leading-none">
+                        POCKETPILOT
+                    </span>
+                </div>
+
+                <div className="max-w-7xl mx-auto px-6 md:px-10 relative z-10 flex flex-col items-center">
+                    {/* Centered Brand Title */}
+                    <h2 className="font-heading text-2xl tracking-tight font-medium text-ink-900">
+                        PocketPilot
+                    </h2>
+
+                    {/* Subtitle / Description */}
+                    <p className="mt-4 text-sm text-ink-500 max-w-md text-center leading-relaxed font-light">
+                        The ultimate AI-powered personal finance intelligence for modern professionals.
+                        Track your budget, scan receipts, and get smart saving tips.
+                    </p>
+
+                    {/* Social Icons */}
+                    <div className="mt-8 flex gap-5 text-ink-400">
+                        <a href="https://twitter.com" target="_blank" rel="noreferrer" className="hover:text-brand transition">
+                            <TwitterLogo size={20} />
+                        </a>
+                        <a href="https://github.com/Gaurxvv" target="_blank" rel="noreferrer" className="hover:text-brand transition">
+                            <GithubLogo size={20} />
+                        </a>
+                        <a href="mailto:contact@pocketpilot.ai" className="hover:text-brand transition">
+                            <EnvelopeSimple size={20} />
+                        </a>
+                    </div>
+
+                    {/* Quick Links */}
+                    <div className="mt-10 flex gap-8 text-[11px] font-semibold tracking-[0.2em] uppercase text-ink-400">
+                        <Link to="/dashboard" className="hover:text-brand transition">Dashboard</Link>
+                        <Link to="/transactions" className="hover:text-brand transition">Transactions</Link>
+                        <Link to="/chat" className="hover:text-brand transition">AI Advisor</Link>
+                    </div>
+
+                    {/* Floating Center Circle Logo with Glow */}
+                    <div className="mt-16 mb-20 relative flex items-center justify-center">
+                        {/* Glow effect */}
+                        <div className="absolute h-16 w-16 bg-brand/25 rounded-full blur-xl animate-pulse" />
+                        {/* Circle logo */}
+                        <img src="/logo.png" alt="PocketPilot Logo" className="relative h-16 w-16 object-contain" />
+                    </div>
+
+                    {/* Bottom Metadata */}
+                    <div className="w-full border-t border-sand-200 pt-8 mt-4 flex flex-col sm:flex-row justify-between gap-4 text-[10px] font-mono tracking-widest text-ink-400 uppercase">
+                        <span>© 2026 PocketPilot. All Rights Reserved.</span>
+                        <span>Crafted by Gauravv</span>
+                    </div>
                 </div>
             </footer>
         </div>

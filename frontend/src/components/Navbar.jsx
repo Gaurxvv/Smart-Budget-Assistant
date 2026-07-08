@@ -1,6 +1,6 @@
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { Wallet, SignOut, List } from "@phosphor-icons/react";
+import { SignOut, List } from "@phosphor-icons/react";
 import { useState } from "react";
 
 export default function Navbar() {
@@ -24,12 +24,10 @@ export default function Navbar() {
             data-testid="app-navbar"
         >
             <div className="max-w-7xl mx-auto px-6 md:px-10 h-16 flex items-center justify-between">
-                <Link to={user ? "/dashboard" : "/"} className="flex items-center gap-2 group" data-testid="nav-logo">
-                    <div className="h-8 w-8 bg-brand text-white flex items-center justify-center rounded-sm">
-                        <Wallet size={18} weight="duotone" />
-                    </div>
+                <Link to={user ? "/dashboard" : "/"} className="flex items-center gap-2.5 group" data-testid="nav-logo">
+                    <img src="/logo.png" alt="Logo" className="h-10 w-10 object-contain" />
                     <span className="font-heading text-lg tracking-tight text-ink-900">
-                        Smart Budget
+                        PocketPilot
                     </span>
                 </Link>
 
