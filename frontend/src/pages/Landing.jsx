@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
-import { ArrowRight, ChartPieSlice, FileArrowUp, Lightbulb, Target, Robot, TwitterLogo, GithubLogo, EnvelopeSimple } from "@phosphor-icons/react";
+import { ArrowRight, ChartPieSlice, DeviceMobile, FileArrowUp, Lightbulb, Target, Robot, TwitterLogo, GithubLogo, EnvelopeSimple } from "@phosphor-icons/react";
 import { useAuth } from "../context/AuthContext";
+import { usePwaInstall } from "../hooks/usePwaInstall";
 
 const FEATURES = [
     { icon: ChartPieSlice, title: "Clear Spending Lens", body: "Every rupee categorized automatically into Food, Transport, Bills and more — with crisp pie and trend charts." },
@@ -97,6 +98,7 @@ function parseMarkdown(text) {
 export default function Landing() {
     const { login } = useAuth();
     const navigate = useNavigate();
+    const { canInstall, install } = usePwaInstall();
     const [demoLoading, setDemoLoading] = useState(false);
     const [demoError, setDemoError] = useState("");
 
@@ -171,6 +173,17 @@ export default function Landing() {
                                 >
                                     {demoLoading ? "Loading Demo…" : "Try Instant Demo"}
                                 </button>
+                                {canInstall && (
+                                    <button
+                                        type="button"
+                                        onClick={install}
+                                        data-testid="hero-cta-install-app"
+                                        className="inline-flex items-center justify-center gap-2 h-12 px-7 bg-white border border-sand-300 hover:border-brand hover:text-brand text-ink-700 rounded-sm text-sm font-medium tracking-wide transition-all hover:-translate-y-px"
+                                    >
+                                        <DeviceMobile size={16} weight="bold" />
+                                        Install App
+                                    </button>
+                                )}
                                 <Link
                                     to="/login"
                                     data-testid="hero-cta-login"
