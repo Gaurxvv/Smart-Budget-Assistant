@@ -1,0 +1,51 @@
+appId: com.android.chrome # Use com.apple.mobilesafari if testing on iOS
+---
+# ============================================================
+# FLOW 4: AI FINANCIAL ADVISOR INTERACTION FLOW
+# ============================================================
+- launchApp
+- openLink: https://smart-budget-assistant.vercel.app
+
+# 1. Login if needed
+- tapOn:
+    text: ".*Try Instant Demo.*"
+    optional: true
+
+# 2. Open Mobile Navigation
+- tapOn:
+    point: "90%,6%"
+    optional: true
+
+# 3. Navigate to AI Advisor
+- tapOn: "AI Advisor"
+
+# 4. Verify AI Advisor Screen
+- extendedWaitUntil:
+    visible: ".*AI Financial Advisor.*"
+    timeout: 15000
+
+# 5. Tap Quick Prompt Suggestion
+- tapOn: ".*Analyze my current spending habits.*"
+
+# 6. Wait for AI Streaming Analysis
+- extendedWaitUntil:
+    visible: ".*spending.*|.*budget.*|.*spend.*"
+    timeout: 30000
+
+# 7. Ask Custom Follow-up Question
+- tapOn: ".*Ask about your budget.*"
+- inputText: "What are 3 practical tips to save more on my groceries?"
+
+# 8. Send Message (tap Send button)
+- tapOn:
+    point: "90%,95%"
+
+# 9. Verify Second AI Response
+- extendedWaitUntil:
+    visible: ".*tips.*|.*saving.*|.*budget.*|.*grocery.*"
+    timeout: 35000
+
+# 10. Test Clear Chat Button
+- tapOn:
+    text: ".*Clear Chat.*"
+    optional: true

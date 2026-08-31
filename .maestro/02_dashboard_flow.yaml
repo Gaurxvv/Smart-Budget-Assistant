@@ -1,0 +1,36 @@
+appId: com.android.chrome # Use com.apple.mobilesafari if testing on iOS
+---
+# ============================================================
+# FLOW 2: DASHBOARD STATS & BUDGET MODAL FLOW
+# ============================================================
+- launchApp
+- openLink: https://smart-budget-assistant.vercel.app
+
+# 1. Login with Instant Demo
+- tapOn:
+    text: ".*Try Instant Demo.*"
+    optional: true
+
+# 2. Verify Dashboard Loaded
+- extendedWaitUntil:
+    visible: ".*Hello.*"
+    timeout: 20000
+
+- assertVisible: "TOTAL SPENDING"
+- assertVisible: "REMAINING BUDGET"
+
+# 3. Test Set / Edit Budget Modal
+- tapOn:
+    text: ".*Edit budget.*|.*Set budget.*"
+    optional: true
+
+# Verify Modal & Input
+- extendedWaitUntil:
+    visible: "Monthly budget"
+    timeout: 10000
+    optional: true
+
+# Close Modal (Cancel)
+- tapOn:
+    text: "Cancel"
+    optional: true

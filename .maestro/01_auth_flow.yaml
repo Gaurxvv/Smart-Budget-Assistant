@@ -1,0 +1,35 @@
+appId: com.android.chrome # Use com.apple.mobilesafari if testing on iOS
+---
+# ============================================================
+# FLOW 1: AUTHENTICATION & LANDING PAGE FLOW
+# ============================================================
+- launchApp
+- openLink: https://smart-budget-assistant.vercel.app
+
+# 1. Assert Landing Page & Brand
+- extendedWaitUntil:
+    visible: ".*PocketPilot.*"
+    timeout: 20000
+
+# 2. Test navigation to Login
+- tapOn: ".*I already have an account.*|.*Login.*"
+
+# 3. Verify Login Screen Elements
+- extendedWaitUntil:
+    visible: ".*Welcome back.*"
+    timeout: 15000
+
+# 4. Fill credentials
+- tapOn: ".*Email.*|.*EMAIL.*"
+- inputText: "demo@budget.app"
+
+- tapOn: ".*Password.*|.*PASSWORD.*"
+- inputText: "demo1234"
+
+# 5. Submit Login Form
+- tapOn: ".*Log in.*"
+
+# 6. Verify Dashboard is loaded
+- extendedWaitUntil:
+    visible: ".*Hello.*|.*TOTAL SPENDING.*"
+    timeout: 20000

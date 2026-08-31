@@ -1,0 +1,85 @@
+appId: com.android.chrome # Use com.apple.mobilesafari if testing on iOS
+---
+# ============================================================
+# MASTER END-TO-END SUITE: POCKETPILOT COMPLETE RUN
+# ============================================================
+- launchApp
+- openLink: https://smart-budget-assistant.vercel.app
+
+# 1. Landing Page
+- extendedWaitUntil:
+    visible: ".*PocketPilot.*"
+    timeout: 15000
+
+# 2. Instant Demo Login (Takes user directly to Dashboard)
+- tapOn: ".*Try Instant Demo.*"
+
+# 3. Verify Dashboard Loaded
+- extendedWaitUntil:
+    visible: ".*Hello, Demo.*"
+
+- assertVisible: "TOTAL SPENDING"
+- assertVisible: "REMAINING BUDGET"
+- assertVisible: ".*Add transaction.*"
+
+# 4. Transactions Flow
+# Open Mobile Hamburger Menu (top right)
+- tapOn:
+    point: "90%,6%"
+
+- tapOn: "Transactions"
+
+# Verify Transactions Ledger
+- extendedWaitUntil:
+    visible: ".*All transactions.*"
+    timeout: 200000
+
+# Open Add Transaction Modal
+- tapOn: ".*+ Add transaction.*"
+
+- extendedWaitUntil:
+    visible: ".*New transaction.*|.*Save.*"
+    timeout: 50000
+
+# Enter Description
+- tapOn: ".*Swiggy.*|.*Description.*"
+- inputText: "Fresh Grocery"
+
+# Enter Amount
+- tapOn: ".*AMOUNT.*|.*Amount.*"
+- inputText: "350"
+
+# Save Transaction
+- tapOn: "Save"
+
+# 5. AI Advisor Flow
+# Open Mobile Hamburger Menu
+- tapOn:
+    point: "90%,6%"
+
+- tapOn: "AI Advisor"
+
+# Verify AI Advisor Screen
+- extendedWaitUntil:
+    visible: ".*AI Financial Advisor.*"
+    timeout: 15000
+
+# Tap Quick Prompt Suggestion
+- tapOn: ".*Analyze my current spending habits.*"
+
+# Wait for AI Analysis Response
+- extendedWaitUntil:
+    visible: ".*spending.*|.*budget.*|.*spend.*"
+    timeout: 30000
+
+# 6. Logout Flow
+# Open Mobile Hamburger Menu
+- tapOn:
+    point: "90%,6%"
+
+- tapOn: "Logout"
+
+# Verify Redirected to Landing Page
+- extendedWaitUntil:
+    visible: ".*PocketPilot.*"
+    timeout: 15000

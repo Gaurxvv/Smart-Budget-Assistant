@@ -1,0 +1,48 @@
+appId: com.android.chrome # Use com.apple.mobilesafari if testing on iOS
+---
+# ============================================================
+# FLOW 3: TRANSACTIONS & ADD TRANSACTION FLOW
+# ============================================================
+- launchApp
+- openLink: https://smart-budget-assistant.vercel.app
+
+# 1. Login if not authenticated
+- tapOn:
+    text: ".*Try Instant Demo.*"
+    optional: true
+
+# 2. Open Mobile Navigation (top-right hamburger ≡)
+- tapOn:
+    point: "90%,6%"
+    optional: true
+
+# 3. Navigate to Transactions
+- tapOn: "Transactions"
+
+# 4. Verify Ledger screen
+- extendedWaitUntil:
+    visible: ".*All transactions.*"
+    timeout: 15000
+
+# 5. Open Add Transaction Modal
+- tapOn: ".*Add transaction.*"
+
+# 6. Verify Modal Opened
+- extendedWaitUntil:
+    visible: "Save"
+    timeout: 10000
+
+# 7. Fill Transaction Form
+- tapOn: ".*Swiggy.*|.*DESCRIPTION.*|.*Description.*"
+- inputText: "Fresh Grocery Store"
+
+- tapOn: ".*AMOUNT.*|.*Amount.*"
+- inputText: "450"
+
+# 8. Submit Transaction
+- tapOn: "Save"
+
+# 9. Verify Ledger Updated
+- extendedWaitUntil:
+    visible: ".*450.*|.*Fresh Grocery Store.*"
+    timeout: 15000
